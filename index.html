@@ -123,7 +123,38 @@ function renderCards(){const grid=$('subjectGrid');grid.innerHTML='';DATA.forEac
 function renderTopic(t){const tags=(t.tags||['TÓPICO']).map(tag=>`<span class="topic-tag tag-${tagClass(tag)}">${esc(tag)}</span>`).join('');return `<label class="topic" data-topic-row="${esc(t.id)}"><input type="checkbox" data-topic="${esc(t.id)}" ${completed[t.id]?'checked':''} aria-label="Marcar como concluído: ${esc(t.title)}"><span class="topic-text">${esc(t.title)}<span class="topic-meta">${tags}<span class="topic-weight"></span></span></span></label>`;}
 function renderItems(items){let out='';for(const i of items){if(i.type==='topic'){out+=renderTopic(i);continue;}const leaves=[];walk(i.items,t=>leaves.push(t));const done=leaves.filter(t=>completed[t.id]).length,total=leaves.length;out+=`<details class="group" data-group><summary><input class="group-check" type="checkbox" data-group-check aria-label="Marcar todos os tópicos de ${esc(i.title)}"><span class="group-title">${esc(i.title)}</span><span class="group-count">${done}/${total} · ${percent(done,total)}%</span></summary><div class="topic-list">${renderItems(i.items)}</div></details>`;}return out;}
 function renderTree(){const tree=$('tree');tree.innerHTML='';DATA.forEach((s,index)=>{const st=stats(s),d=document.createElement('details');d.className='subject-panel';d.dataset.subjectPanel=s.id;d.open=index===0;d.innerHTML=`<summary><div class="sub-summary-main"><div class="subject-name-row"><span class="subject-name">${esc(s.name)}</span><span class="category-pill">${esc(s.category)}</span></div><div class="subject-summary-progress"><div class="bar"><span data-subject-bar="${s.id}" style="width:${st.pct}%"></span></div><span class="count" data-subject-count="${s.id}">${st.done}/${st.total} · ${st.pct}%</span></div></div></summary><div class="subject-body"><p class="subject-blurb">${st.total} itens contabilizados nesta área. Marque apenas quando considerar o tópico estudado.</p>${renderItems(s.items)}</div>`;tree.appendChild(d);});}
-function renderMetrics(){const total=TOPICS.length,done=TOPICS.reduce((n,t)=>n+(completed[t.id]?1:0),0),started=DATA.filter(s=>stats(s).done>0).length,p=percent(done,total);$('overallPct').textContent=p+'%';$('overallPct2').textContent=p+'%';$('overallSub').textContent=`${done} de ${total} itens concluídos`;$('doneMetric').textContent=done;$('pendingMetric').textContent=total-done;$('startedMetric').textContent=`${started}/${DATA.length}`;$('overallBar').style.width=p+'%';$('perTopicWeight').textContent=`Cada tópico = ${(100/total).toLocaleString('pt-BR',{maximumFractionDigits:3})}% do geral`;DATA.forEach(s=>{const st=stats(s),b=document.querySelector(`[data-subject-bar="${s.id}"]`),c=document.querySelector(`[data-subject-count="${s.id}"]`);if(b)b.style.width=st.pct+'%';if(c)c.textContent=`${st.done}/${st.total} · ${st.pct}%`;});}
+
+function renderMetrics(){
+    const total=TOPICS.length;
+    const done=TOPICS.reduce((n,t)=>n+(completed[t.id]?1:0),0);
+    const started=DATA.filter(s=>stats(s).done>0).length;
+
+    const rawPct=total?(done/total)*100:0;
+    const p=rawPct.toLocaleString('pt-BR',{
+        minimumFractionDigits:2,
+        maximumFractionDigits:2
+    });
+
+    $('overallPct').textContent=p+'%';
+    $('overallPct2').textContent=p+'%';
+    $('overallSub').textContent=`${done} de ${total} itens concluídos`;
+    $('doneMetric').textContent=done;
+    $('pendingMetric').textContent=total-done;
+    $('startedMetric').textContent=`${started}/${DATA.length}`;
+    $('overallBar').style.width=rawPct+'%';
+
+    $('perTopicWeight').textContent=
+        `Cada tópico = ${(100/total).toLocaleString('pt-BR',{maximumFractionDigits:3})}% do geral`;
+
+    DATA.forEach(s=>{
+        const st=stats(s);
+        const b=document.querySelector(`[data-subject-bar="${s.id}"]`);
+        const c=document.querySelector(`[data-subject-count="${s.id}"]`);
+        if(b)b.style.width=st.pct+'%';
+        if(c)c.textContent=`${st.done}/${st.total} · ${st.pct}%`;
+    });
+}
+
 function updateGroupChecks(){document.querySelectorAll('[data-group]').forEach(g=>{const ids=[...new Set([...g.querySelectorAll('input[data-topic]')].map(c=>c.dataset.topic))],done=ids.filter(id=>completed[id]).length,cb=g.querySelector(':scope > summary [data-group-check]');if(cb){cb.checked=ids.length>0&&done===ids.length;cb.indeterminate=done>0&&done<ids.length;}const count=g.querySelector(':scope > summary .group-count');if(count)count.textContent=`${done}/${ids.length} · ${percent(done,ids.length)}%`;});}
 function applyFilters(){const q=$('searchInput').value.trim().toLocaleLowerCase('pt-BR'),subject=$('subjectFilter').value,onlyPending=$('pendingOnly').checked;let shown=0;document.querySelectorAll('.subject-panel').forEach(panel=>{const subjectMatches=subject==='all'||panel.dataset.subjectPanel===subject;let has=false;panel.querySelectorAll('[data-topic-row]').forEach(row=>{const id=row.dataset.topicRow,title=row.querySelector('.topic-text').firstChild.textContent.toLocaleLowerCase('pt-BR');const groupTitle=row.closest('.group')?.querySelector('.group-title')?.innerText.toLocaleLowerCase('pt-BR')||'';const subjectTitle=panel.querySelector('.subject-name')?.innerText.toLocaleLowerCase('pt-BR')||'';const textMatch=!q||title.includes(q)||groupTitle.includes(q)||subjectTitle.includes(q);const match=textMatch&&(!onlyPending||!completed[id]);row.hidden=!match;if(match){has=true;shown++;}});panel.querySelectorAll('.group').forEach(g=>{const visible=!!g.querySelector('[data-topic-row]:not([hidden])');g.hidden=!visible;if(q&&visible)g.open=true;});panel.hidden=!(subjectMatches&&(has||(!q&&!onlyPending)));if(q&&has)panel.open=true;});$('emptyState').hidden=shown!==0;$('visibleCount').textContent=`${shown} tópico${shown===1?'':'s'} exibido${shown===1?'':'s'} de ${TOPICS.length}`;}
 function refresh(){saveProgress();document.querySelectorAll('input[data-topic]').forEach(cb=>{cb.checked=!!completed[cb.dataset.topic];});renderMetrics();renderCards();updateGroupChecks();applyFilters();}
